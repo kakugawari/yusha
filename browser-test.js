@@ -130,21 +130,58 @@ async function run() {
     ok(/^#[0-9a-f]{6}$/i.test(bar.theme), `帯の色 (theme-color) が決めてある (${bar.theme})`);
 
     // ------------------------------------------------ ここにアプリごとの確認を足す
-    section('アプリの操作');
-    if (!(await phone.locator('#btnAction').count())) {
-      skip('雛形のボタンが無い (アーティファクトから取り込んだ)。アプリに合わせた確認をここに書く');
-    } else {
-    await phone.locator('#btnAction').tap();
-    await phone.waitForTimeout(120);
-    const after = await phone.evaluate(() => ({
-      count: window.__app.state().count,
-      shown: document.getElementById('result').textContent
-    }));
-    ok(after.count === 1 && after.shown !== '—', `ボタンを押すと結果が出る (${after.shown})`);
-
-    // 押した直後に表示が飛ばないか (CSS アニメーションの上書き事故よけ)
-    const jump = await measureJump(phone, '#result', 'document.getElementById("btnAction").click()');
-    ok(jump < 12, `押した直後に表示が飛ばない (最大ずれ ${jump}px)`);
+    section('アプリの操作 (ちいさなゆうしゃ)');
+    {
+      // iPhone 16 Plus の大きさ。乱数は決め打ち (0.5) にして、歩いてもモンスターが出ないようにする
+      const yctx = await browser.newContext({ viewport: { width: 430, height: 932 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+      await yctx.addInitScript(() => { Math.random = () => 0.5; });
+      const yp = await yctx.newPage();
+      yp.on('pageerror', (e) => errors.push('ゆうしゃ: ' + e.message));
+      await yp.goto(URL, { waitUntil: 'load' });
+      const A = () => yp.locator('#bA').tap({ force: true });
+      const Y = () => yp.evaluate(() => ({ state: window.__app.state(), busy: window.__app.busy(), menu: window.__app.menuOpen() ? window.__app.menu() : null, x: window.__app.P() && window.__app.P().x, y: window.__app.P() && window.__app.P().y }));
+      await yp.waitForFunction(() => window.__app && window.__app.menuOpen(), null, { timeout: 5000 }).catch(() => {});
+      const t0 = await Y();
+      ok(t0.state === 'title' && t0.menu && t0.menu[0] === 'はじめから', `はじめはタイトルで「はじめから」をえらべる (${JSON.stringify(t0.menu)})`);
+      // A で「はじめから」→ おはなしを A で送って、草原に出る
+      await A();
+      for (let i = 0; i < 12; i++) { const y = await Y(); if (y.state === 'field' && !y.busy) break; await yp.waitForTimeout(400); await A(); }
+      const f0 = await Y();
+      ok(f0.state === 'field' && !f0.busy, `A でおはなしを送ると、草原を歩ける (${f0.state})`);
+      // 十字キーの右を押しつづけると、右へ歩く
+      const joy = await yp.locator('#joy').boundingBox();
+      await yp.touchscreen.tap(joy.x + joy.width * 0.85, joy.y + joy.height / 2); // 1 マス
+      const pr = await yp.evaluate(() => {
+        const j = document.getElementById('joy').getBoundingClientRect(), x = j.right - j.width * 0.12, y = j.top + j.height / 2;
+        const ev = (t) => document.getElementById('joy').dispatchEvent(new PointerEvent(t, { pointerId: 7, clientX: x, clientY: y, bubbles: true }));
+        ev('pointerdown'); return new Promise((r) => setTimeout(() => { ev('pointerup'); r(); }, 700));
+      });
+      const f1 = await Y();
+      ok(f1.x > f0.x && f1.y === f0.y, `十字キーの右を押すと、ゆうしゃが右へ歩く (x ${f0.x} → ${f1.x})`);
+      // B でメニュー (つよさ・じゅもん…)、もう一度 B でとじる
+      await yp.locator('#bB').tap({ force: true });
+      await yp.waitForTimeout(200);
+      const m = await Y();
+      await yp.locator('#bB').tap({ force: true });
+      ok(m.menu && m.menu.includes('つよさ') && m.menu.includes('もくひょう'), `B でメニューが開く (${JSON.stringify(m.menu)})`);
+      // 開き直すと「つづきから」で、歩いた所から続く
+      await yp.waitForTimeout(300);
+      await yp.reload({ waitUntil: 'load' });
+      await yp.waitForFunction(() => window.__app && window.__app.menuOpen(), null, { timeout: 5000 }).catch(() => {});
+      const r0 = await Y();
+      await A(); await yp.waitForTimeout(300);
+      const r1 = await Y();
+      ok(r0.menu && r0.menu[0] === 'つづきから' && r1.state === 'field' && r1.x === f1.x, `開き直すと「つづきから」で、歩いた所から続く (x ${r1.x})`);
+      // 実機の安全域 (上 59・下 34) を入れても、画面とボタンが収まり、ボタンは押しやすい大きさ
+      const fit2 = await yp.evaluate(() => {
+        const app = document.getElementById('app'), pad = document.getElementById('pad');
+        app.style.paddingTop = '59px'; pad.style.paddingBottom = (18 + 34) + 'px';
+        const r = (q) => document.querySelector(q).getBoundingClientRect();
+        const o = { top: Math.round(r('#screen').top), scr: Math.round(r('#screen').width), bot: Math.round(Math.max(r('#bA').bottom, r('#bB').bottom, r('#joy').bottom)), btn: Math.round(r('#bA').width) };
+        app.style.paddingTop = ''; pad.style.paddingBottom = ''; return o;
+      });
+      ok(fit2.top >= 59 && fit2.bot <= 932 - 34 && fit2.btn >= 44, `安全域を入れても収まる (画面 ${fit2.scr}pt 角・上 ${fit2.top}・ボタンの下 ${fit2.bot})。A は ${fit2.btn}pt`);
+      await yctx.close();
     }
 
     // ------------------------------------------------ 明るい画面・暗い画面
