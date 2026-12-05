@@ -207,7 +207,7 @@ async function run() {
       // たからばこ: どれも 歩ける所にあり、まちから たどりつける (中ボスは たおした として)。まち・しろ・中ボスの 上には 置かない
       const reach = await yp.evaluate(() => { const a = window.__app, sp = a.spots(), seen = new Set([sp.town.x + ',' + sp.town.y]), q = [[sp.town.x, sp.town.y]];
         while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (!seen.has(k) && !'^~'.includes(a.tile(nx, ny))) { seen.add(k); q.push([nx, ny]); } } }
-        const special = [sp.town, sp.castle, ...sp.guards].map(s => s.x + ',' + s.y), ids = new Set();
+        const special = [...Object.values(sp.towns), sp.castle, ...sp.guards].map(s => s.x + ',' + s.y), ids = new Set();
         return a.chests().filter(b => !seen.has(b.x + ',' + b.y) || special.includes(b.x + ',' + b.y) || ids.size === ids.add(b.id).size).map(b => b.id).concat(a.chests().length < 10 ? ['少ない'] : []); });
       ok(reach.length === 0, `たからばこは どれも たどりつける場所にある (だめ: ${JSON.stringify(reach)})`);
       // 歩いて あける。ほしのかけらは まおうを たおすまで 出ない
@@ -234,6 +234,37 @@ async function run() {
       const g2 = await yp.evaluate(() => [window.__app.P().star, (window.__app.dex().meteora || {}).k]);
       ok(g0 === 'field' && g1[0] === 'battle' && g1[1] === 'meteora' && g2[0] === true && g2[1] === 1,
         `かけら 5 つで しろの おくの メテオラと 戦え、たおすと ほしの ゆうしゃ (${JSON.stringify([g0, g1, g2])})`);
+      // 広げた せかい: 中ボスを たおす じゅんに まちへ 行ける (はしの前は はじまりだけ・はしの あとで みなと・やまみちの あとで やまのさと)
+      const gate = await yp.evaluate(() => { const a = window.__app, sp = a.spots(), key = (q) => q.x + ',' + q.y;
+        const reach = (walls) => { const seen = new Set([key(sp.town)]), q = [[sp.town.x, sp.town.y]];
+          while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (!seen.has(k) && !walls.includes(k) && !'^~'.includes(a.tile(nx, ny))) { seen.add(k); q.push([nx, ny]); } } }
+          return ['M', 'Y'].map(t => seen.has(key(sp.towns[t]))).concat(seen.has(key(sp.castle))); };
+        const g = sp.guards.map(key);
+        return [reach(g), reach([g[1]]), reach([]), a.region(20, 20), a.region(32, 8), a.region(4, 4)]; });
+      ok(JSON.stringify(gate.slice(0, 3)) === JSON.stringify([[false, false, false], [true, false, false], [true, true, true]]) && gate[3] === 'beach' && gate[4] === 'snow' && gate[5] === 1,
+        `はしと やまみちを こえる じゅんに みなとまち・やまのさと・しろへ 行ける。はまと ゆきやまは べつの モンスター (${JSON.stringify(gate)})`);
+      // みなとまち: 入ると つぎに たおれた時の もどり先。ぶきやは 3 だんめまで (はじまりの まちは 2 だんめまで)。うらないしが いる
+      const shop = async (tx, ty, dir) => {
+        await yp.evaluate(([x, y]) => { const P = window.__app.P(); P.x = x; P.y = y; P.gold = 5000; }, [tx, ty]); await yp.waitForTimeout(100);
+        await yp.keyboard.down(dir); await yp.waitForTimeout(120); await yp.keyboard.up(dir);
+        for (let i = 0; i < 8; i++) { if (await yp.evaluate(() => window.__app.menuOpen())) break; await yp.waitForTimeout(300); await A(); }
+        await yp.waitForTimeout(300); const top = await yp.evaluate(() => window.__app.menu());
+        await yp.locator('#menu button').nth(2).tap({ force: true }); await yp.waitForTimeout(400);
+        const w = await yp.evaluate(() => window.__app.menu());
+        await yp.locator('#menu button').last().tap({ force: true }); await yp.waitForTimeout(300);
+        await yp.locator('#menu button').last().tap({ force: true }); await yp.waitForTimeout(300); await finish();
+        return { top, w: w.length - 1, home: await yp.evaluate(() => window.__app.P().home) }; };
+      const sp2 = await yp.evaluate(() => window.__app.spots().towns);
+      const tT = await shop(sp2.T.x + 1, sp2.T.y, 'ArrowLeft'), tM = await shop(sp2.M.x + 1, sp2.M.y, 'ArrowLeft'), tY = await shop(sp2.Y.x + 1, sp2.Y.y, 'ArrowLeft');
+      ok(tT.w === 2 && tM.w === 3 && tY.w === 4 && tM.top.includes('うらないし') && tY.top.includes('しゅぎょうば') && tY.home === 'Y',
+        `まちごとに ぶきやの しなが ちがう (はじまり ${tT.w}・みなと ${tM.w}・やまのさと ${tY.w})。うらないし・しゅぎょうば・もどり先 ${tY.home}`);
+      // ずかんは 16 ひき。12 ひきめの つぎは 2 ページめ
+      await yp.locator('#bB').tap({ force: true }); await yp.waitForTimeout(200);
+      await yp.locator('#menu button').nth(await yp.evaluate(() => window.__app.menu().indexOf('ずかん'))).tap({ force: true }); await yp.waitForTimeout(300);
+      for (let i = 0; i < 3; i++) { await yp.keyboard.press('ArrowDown'); await yp.waitForTimeout(80); }
+      const pg2 = await yp.evaluate(() => [window.__app.dexSel(), window.__app.state()]);
+      await yp.locator('#bB').tap({ force: true }); await yp.waitForTimeout(200); await yp.locator('#bB').tap({ force: true }); await yp.waitForTimeout(300);
+      ok(pg2[0] === 12 && pg2[1] === 'dex', `ずかんの 2 ページめへ うつれる (えらんでいる ${pg2[0]})`);
       // 実機の安全域 (上 59・下 34) を入れても、画面とボタンが収まり、ボタンは押しやすい大きさ
       const fit2 = await yp.evaluate(() => {
         const app = document.getElementById('app'), pad = document.getElementById('pad');
