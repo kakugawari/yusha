@@ -1,5 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="アプリの雛形">
-  <rect width="512" height="512" rx="108" fill="#151a2e"/>
-  <rect x="96" y="96" width="200" height="200" rx="28" fill="#4cc9f0"/>
-  <rect x="216" y="216" width="200" height="200" rx="28" fill="#ffd166"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="ちいさなゆうしゃ">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a5fbf"/><stop offset=".75" stop-color="#9fe0ff"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <ellipse cx="110" cy="120" rx="58" ry="20" fill="#fff" opacity=".85"/><ellipse cx="148" cy="106" rx="38" ry="20" fill="#fff" opacity=".85"/>
+  <rect y="360" width="512" height="152" fill="#6fc24e"/>
+  <rect x="40" y="410" width="10" height="22" rx="4" fill="#5fb043"/><rect x="420" y="440" width="10" height="22" rx="4" fill="#5fb043"/>
+  <g stroke="#2b2340" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <!-- ぽてりん -->
+    <g transform="translate(300 300) scale(2.3)">
+      <ellipse cx="-22" cy="52" rx="15" ry="8" fill="#5aa63a" stroke-width="4"/><ellipse cx="22" cy="52" rx="15" ry="8" fill="#5aa63a" stroke-width="4"/>
+      <ellipse cx="0" cy="10" rx="52" ry="46" fill="#a3e374" stroke-width="4"/>
+      <path d="M0-34 Q3-48 0-56" fill="none" stroke-width="9"/><path d="M0-34 Q3-48 0-56" fill="none" stroke="#3f8a2a" stroke-width="4"/>
+      <path d="M0-56 Q14-82 34-68 Q18-52 0-56Z" fill="#5fc44a" stroke-width="3.5"/><path d="M0-56 Q-14-82 -34-68 Q-18-52 0-56Z" fill="#5fc44a" stroke-width="3.5"/>
+      <ellipse cx="-22" cy="-4" rx="14" ry="8" fill="#fff" opacity=".5" stroke="none" transform="rotate(-28 -22 -4)"/>
+      <ellipse cx="-17" cy="4" rx="7.2" ry="9" fill="#2b2340" stroke="none"/><ellipse cx="17" cy="4" rx="7.2" ry="9" fill="#2b2340" stroke="none"/>
+      <circle cx="-19" cy="0.5" r="3" fill="#fff" stroke="none"/><circle cx="15" cy="0.5" r="3" fill="#fff" stroke="none"/>
+      <ellipse cx="-33" cy="18" rx="7" ry="4.2" fill="#ff6e8c" opacity=".55" stroke="none"/><ellipse cx="33" cy="18" rx="7" ry="4.2" fill="#ff6e8c" opacity=".55" stroke="none"/>
+      <path d="M-6 17 Q0 23 6 17" fill="none" stroke-width="3.5"/>
+    </g>
+    <!-- ゆうしゃ -->
+    <g transform="translate(118 330) scale(5)">
+      <ellipse cx="0" cy="13" rx="9" ry="3" fill="#000" opacity=".2" stroke="none"/>
+      <rect x="-7" y="0" width="14" height="12" rx="4" fill="#2f4fae" stroke-width="1.6"/>
+      <ellipse cx="0" cy="-6" rx="9" ry="8" fill="#f3c79b" stroke-width="1.6"/>
+      <path d="M-9.5 -9 A9.5 6 0 0 1 9.5 -9Z" fill="#7a3f1c" stroke-width="1.6"/>
+      <rect x="-4" y="-6" width="2" height="3" fill="#2b2340" stroke="none"/><rect x="2" y="-6" width="2" height="3" fill="#2b2340" stroke="none"/>
+      <rect x="-7" y="-1" width="14" height="2" fill="#d6455a" stroke="none"/>
+      <rect x="8" y="-14" width="2.4" height="20" fill="#dde" stroke-width="1"/><rect x="5.5" y="5" width="7.5" height="2.4" fill="#b5793e" stroke-width="1"/>
+    </g>
+  </g>
 </svg>

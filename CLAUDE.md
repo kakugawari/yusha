@@ -2,8 +2,21 @@
 
 <!-- ここから: 新しいアプリを始めたら、この節を書き換える -->
 
-**まだ何も作っていない雛形の状態。** 最初の作業で、ここに
-「何のアプリか」「どう動かすか」「決めごと」を書き足すこと。
+**ちいさなゆうしゃ** ― 携帯ゲーム機の形をした RPG。上が正方形の画面、下が十字キーと A・B ボタン。
+草原を歩いてまるいモンスターと戦い、まちで装備をととのえ、なかまモンスター (3 ひきまで連れて歩く・ぼくじょうにあずける) と
+はしのモリグマ・やまみちのライガルをたおして、まおう ノクタールの しろを めざす。
+
+- もとは Claude のチャットで作ったアーティファクト「ちいさなゆうしゃ」(`https://claude.ai/artifact/PCgaFHX4nkGEUBbJk11iAR`)。
+  `import-artifact.js` で分けて取り込んだ。画面もロジックも `app.js` (canvas に描く。雛形の `core.js` は使わないので消した)
+- 記録は `localStorage` の `chiisana-yuusha-v1`。アーティファクトで遊んだ記録は引き継がれない
+- 取り込んだあとに直したこと (アーティファクトを直してもう一度取り込むときは、付け直す):
+  - `index.html`: charset を先頭へ。`manifest.json` を読む。タブのアイコンを PNG に
+  - `styles.css`: `html,body` を `height:100vh; position:relative` (落とし穴の表「ホーム画面から開くと下に帯」)。
+    `#app` は `position:relative` の縦の並びで、上の安全域は `#app`、下の安全域は `#pad` が空ける (もとのまま)
+  - `app.js`: canvas の大きさが 0 のときは組み直さない。コマの間隔 `dt` は負も止める。`window.__app` (テストの入口) と `sw.js` の登録を足した
+  - アイコン (`icon.svg` → `apple-touch-icon.png`・`icon-192/512.png`。空と草原に ぽてりん と ゆうしゃ)、`manifest.json`、ネット優先の `sw.js` を作った
+  - `.github/workflows/pages.yml` は「上げる job と公開する job を分ける」形 (VS水匠 と同じ。1 job の形はうちっぱなしで続けて落ちた)
+- テストは乱数を 0.5 に決め打ちして、歩いてもモンスターが出ないようにしている (`addInitScript`)
 
 <!-- ここまで -->
 
@@ -83,15 +96,14 @@ npm run test:ui    # ブラウザで実際に動かすテスト (要 npm i -D pl
 
 ```
 index.html / styles.css   画面
-core.js                   ロジック。DOM を触らない。ブラウザと node の両方で動く
-app.js                    操作・描画
-core.test.js              ロジックのテスト (node --test)
+app.js                    ゲーム (canvas の描画・歩く・戦う・まち・なかま・効果音)
 browser-test.js           ブラウザで動かすテスト
 serve.js                  開発用サーバー
 import-artifact.js        アーティファクト (1 枚の HTML) を上の形に分ける
 import-artifact.test.js   その道具のテスト
 make-icon.js              icon.svg から PNG のアイコンを作る (名前:大きさ で何枚でも)
-apple-touch-icon.png      その PNG (180x180)
+apple-touch-icon.png      その PNG (180x180)。icon-192/512.png も
+manifest.json / sw.js     ホーム画面に置くための情報 / オフラインでも開けるようにする (ネット優先)
 .github/workflows/pages.yml  main に入ったらテストして GitHub Pages に公開する
 ```
 
