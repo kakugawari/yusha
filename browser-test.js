@@ -204,6 +204,36 @@ async function run() {
       await A(); await yp.waitForTimeout(300);
       const old = await yp.evaluate(() => window.__app.dex());
       ok(old.chupi && old.chupi.j === 1 && old.moriguma && old.moriguma.k === 1, `前の版の記録でも ずかんが うまる (${JSON.stringify(old)})`);
+      // たからばこ: どれも 歩ける所にあり、まちから たどりつける (中ボスは たおした として)。まち・しろ・中ボスの 上には 置かない
+      const reach = await yp.evaluate(() => { const a = window.__app, sp = a.spots(), seen = new Set([sp.town.x + ',' + sp.town.y]), q = [[sp.town.x, sp.town.y]];
+        while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (!seen.has(k) && !'^~'.includes(a.tile(nx, ny))) { seen.add(k); q.push([nx, ny]); } } }
+        const special = [sp.town, sp.castle, ...sp.guards].map(s => s.x + ',' + s.y), ids = new Set();
+        return a.chests().filter(b => !seen.has(b.x + ',' + b.y) || special.includes(b.x + ',' + b.y) || ids.size === ids.add(b.id).size).map(b => b.id).concat(a.chests().length < 10 ? ['少ない'] : []); });
+      ok(reach.length === 0, `たからばこは どれも たどりつける場所にある (だめ: ${JSON.stringify(reach)})`);
+      // 歩いて あける。ほしのかけらは まおうを たおすまで 出ない
+      const walkTo = async (x, y, dir) => { await yp.evaluate(([x, y]) => { const P = window.__app.P(); P.x = x; P.y = y; }, [x, y]); await yp.waitForTimeout(100);
+        await yp.keyboard.down(dir); await yp.waitForTimeout(120); await yp.keyboard.up(dir); await yp.waitForTimeout(600); await finish(); };
+      const herb0 = await yp.evaluate(() => window.__app.P().herb);
+      await walkTo(3, 2, 'ArrowDown'); // c1 (3,3) やくそう 3
+      const herb1 = await yp.evaluate(() => [window.__app.P().herb, window.__app.P().chest.c1]);
+      await walkTo(2, 12, 'ArrowDown'); // k1 (2,13) は まだ 出ない
+      const k0 = await yp.evaluate(() => window.__app.kakera());
+      await yp.evaluate(() => { const P = window.__app.P(); P.boss = true; });
+      await walkTo(2, 12, 'ArrowUp'); await walkTo(2, 12, 'ArrowDown'); // こんどは あく
+      const k1 = await yp.evaluate(() => [window.__app.kakera(), window.__app.goal()]);
+      ok(herb1[0] === Math.min(20, herb0 + 3) && herb1[1] === 1 && k0 === 0 && k1[0] === 1 && /1／5/.test(k1[1]),
+        `たからばこを 歩いて あけられ、ほしのかけらは まおうの あとで 出る (やくそう ${herb0}→${herb1[0]}・かけら ${k0}→${k1[0]})`);
+      // しろの とびら: かけらが 足りないと 戦わない。5 つで メテオラ。たおすと「ほしの ゆうしゃ」
+      await yp.evaluate(() => { window.__app.gate(); }); await yp.waitForTimeout(400); await finish();
+      const g0 = await yp.evaluate(() => window.__app.state());
+      await yp.evaluate(() => { const P = window.__app.P(); window.__app.chests().filter(b => b.k === 'star').forEach(b => P.chest[b.id] = 1); P.hp = P.mhp = 9999; P.str = 999; });
+      await yp.evaluate(() => { window.__app.gate(); }); await yp.waitForTimeout(300);
+      for (let i = 0; i < 6; i++) { const y = await Y(); if (y.state === 'battle') break; await A(); await yp.waitForTimeout(300); }
+      const g1 = await yp.evaluate(() => [window.__app.state(), window.__app.enemy() && window.__app.enemy().id]);
+      await finish();
+      const g2 = await yp.evaluate(() => [window.__app.P().star, (window.__app.dex().meteora || {}).k]);
+      ok(g0 === 'field' && g1[0] === 'battle' && g1[1] === 'meteora' && g2[0] === true && g2[1] === 1,
+        `かけら 5 つで しろの おくの メテオラと 戦え、たおすと ほしの ゆうしゃ (${JSON.stringify([g0, g1, g2])})`);
       // 実機の安全域 (上 59・下 34) を入れても、画面とボタンが収まり、ボタンは押しやすい大きさ
       const fit2 = await yp.evaluate(() => {
         const app = document.getElementById('app'), pad = document.getElementById('pad');

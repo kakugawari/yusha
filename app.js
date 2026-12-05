@@ -63,6 +63,26 @@ const Z1=new Set();
 {const q=[[TOWN.x,TOWN.y]];Z1.add(TOWN.x+','+TOWN.y);while(q.length){const[x,y]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,t=tile(nx,ny),k=nx+','+ny;if(!Z1.has(k)&&pass(t)&&t!=='='){Z1.add(k);q.push([nx,ny])}}}}
 const zoneAt=(x,y)=>Z1.has(x+','+y)?1:(y<=8&&x>=17?3:2);
 
+/* ---------- たからばこ・ほしのかけら ---------- */
+// k: herb(やくそう)・gold・str(ちから)・mhp(さいだいHP)・star(ほしのかけら。まおうを たおしたあと だけ でる)
+const CHESTS=[
+ {id:'c1',x:3,y:3,k:'herb',n:3},{id:'c2',x:1,y:16,k:'gold',n:50},{id:'c3',x:14,y:7,k:'gold',n:150},
+ {id:'c4',x:23,y:14,k:'herb',n:5},{id:'c5',x:26,y:16,k:'gold',n:300},{id:'c6',x:12,y:1,k:'str',n:3},{id:'c7',x:24,y:4,k:'mhp',n:10},
+ {id:'k1',x:2,y:13,k:'star'},{id:'k2',x:1,y:1,k:'star'},{id:'k3',x:13,y:8,k:'star'},{id:'k4',x:19,y:11,k:'star'},{id:'k5',x:26,y:5,k:'star'}];
+const STARS=CHESTS.filter(b=>b.k==='star').length;
+const chestAt=(x,y)=>CHESTS.find(b=>b.x===x&&b.y===y&&!P.chest[b.id]&&(b.k!=='star'||P.boss));
+const kakera=()=>CHESTS.filter(b=>b.k==='star'&&P.chest[b.id]).length;
+async function openChest(b){
+ P.chest[b.id]=1;SE.buy();
+ if(b.k==='star'){SE.shiny();await say(`たからばこを あけた！\nほしのかけらを てにいれた！ (${kakera()}／${STARS})`);
+  if(kakera()>=STARS)await say('ほしのかけらが 5つ そろった！\nまおうの しろの おくで なにかが ひかっている……');}
+ else if(b.k==='herb'){P.herb=Math.min(20,P.herb+b.n);await say(`たからばこを あけた！\nやくそうを ${b.n}こ てにいれた！`)}
+ else if(b.k==='gold'){P.gold+=b.n;await say(`たからばこを あけた！\n${b.n}ゴールドを てにいれた！`)}
+ else if(b.k==='str'){P.str+=b.n;await say(`たからばこを あけた！\nちからのたねを たべた！\nちからが ${b.n} あがった！`)}
+ else{P.mhp+=b.n;P.hp+=b.n;await say(`たからばこを あけた！\nいのちのきのみを たべた！\nさいだいHPが ${b.n} あがった！`)}
+ hideMsg();
+}
+
 /* ---------- データ ---------- */
 const WEAPONS=[{n:'すで',a:0,p:0},{n:'こんぼう',a:4,p:30},{n:'どうのつるぎ',a:10,p:120},{n:'はがねのつるぎ',a:20,p:450},{n:'ひかりのつるぎ',a:32,p:1200}];
 const ARMORS=[{n:'ふだんぎ',d:0,p:0},{n:'ぬののふく',d:3,p:20},{n:'かわのよろい',d:8,p:100},{n:'てつのよろい',d:16,p:400},{n:'ひかりのよろい',d:26,p:1100}];
@@ -84,6 +104,7 @@ const EN={
  kujira:{name:'そらくじら',hp:58,atk:42,def:15,agi:6,exp:36,g:38,sp:{r:.25,t:'しおを ふきかけた！',min:16,max:22}},
  moriguma:{name:'モリグマ',hp:60,atk:17,def:8,agi:4,exp:40,g:60,sc:1.1,big:true,sp:{r:.3,t:'じめんを ドシンと たたいた！',min:5,max:9,all:true}},
  raigaru:{name:'ライガル',hp:170,atk:38,def:16,agi:16,exp:140,g:300,sc:1.1,big:true,sp:{r:.3,t:'かみなりを おとした！',min:13,max:19,all:true,fx:'bolt'}},
+ meteora:{name:'メテオラ',hp:1000,atk:84,def:38,agi:28,exp:0,g:0,sc:.82,big:true,sp:{r:.35,t:'りゅうせいを ふらせた！',min:28,max:38,fx:'star',all:true}},
  boss:{name:'ノクタール',hp:320,atk:62,def:22,agi:18,exp:0,g:0,sc:.92,big:true,sp:{r:.3,t:'くらやみの ほのおを はいた！',min:24,max:32,fx:'fire',all:true}}
 };
 const ZONE={1:['poteri','chupi','moku'],2:['homu','kurage','iwa'],3:['munya','kujira']};
@@ -101,14 +122,19 @@ const STAGES=[
  {goal:'はしを ふさぐ モリグマを たおそう！',lv:4,cap:1},
  {goal:'やまみちの ライガルを たおそう！',lv:9,cap:2},
  {goal:'まおう ノクタールを たおそう！',lv:13,cap:3},
+ {goal:'ほしのかけらを あつめよう！',lv:18,cap:4},
  {goal:'へいわな せかいを ぼうけんしよう！',lv:20,cap:4}];
-const stageNo=()=>P.boss?3:P.mb.raigaru?2:P.mb.moriguma?1:0;
+const stageNo=()=>P.star?4:P.boss?3:P.mb.raigaru?2:P.mb.moriguma?1:0;
+const ZNAME={1:'はじまりの ちほう',2:'はしの むこう',3:'しろの ちかく'};
+function starGoal(){const n=kakera();if(n>=STARS)return'ほしのかけらが そろった！\nまおうの しろの おくへ いこう！';
+ const left={};CHESTS.filter(b=>b.k==='star'&&!P.chest[b.id]).forEach(b=>{const z=ZNAME[zoneAt(b.x,b.y)];left[z]=(left[z]||0)+1});
+ return`ほしのかけらを あつめよう！ (${n}／${STARS})\nのこり：`+Object.entries(left).map(([z,k])=>`${z} ${k}`).join('・')}
 const recW=()=>P.w<STAGES[stageNo()].cap?P.w+1:0;
 const recA=()=>P.a<STAGES[stageNo()].cap?P.a+1:0;
 const recHerb=()=>P.herb<5;
 function goalText(){const s=STAGES[stageNo()];
  const g=[];if(recW())g.push(WEAPONS[recW()].n);if(recA())g.push(ARMORS[recA()].n);
- return `つぎの もくひょう：\n${s.goal}\nめやす Lv ${s.lv}（いま Lv ${P.lv}）`+(g.length?`\nおすすめ：${g.join('・')}`:'\nそうびは ばっちり！');}
+ return `つぎの もくひょう：\n${stageNo()===3?starGoal():s.goal}\nめやす Lv ${s.lv}（いま Lv ${P.lv}）`+(g.length?`\nおすすめ：${g.join('・')}`:'\nそうびは ばっちり！');}
 // なかまモンスター:Lv1のつよさ・せいちょう[HP,こうげき,しゅび,すばやさ]・とくぎ
 const PALS={
  poteri:{hp:14,atk:6,def:4,agi:4,gr:[5,2,2,1],sk:{n:'いやしのはっぱ',k:'heal',b:12,m:2.5},d:'みんなの きずを なおしてくれる'},
@@ -136,7 +162,7 @@ function resetTrail(){trail=[0,1,2].map(()=>({x:P.x,y:P.y}))}
 /* ---------- セーブ ---------- */
 const SKEY='chiisana-yuusha-v1';
 let P;
-function newP(){P={lv:1,hp:15,mhp:15,mp:4,mmp:4,str:5,vit:3,agi:5,exp:0,gold:40,w:0,a:0,herb:2,x:TOWN.x+1,y:TOWN.y,dir:2,boss:false,pals:[],box:[],mb:{},dex:{}};resetTrail()}
+function newP(){P={lv:1,hp:15,mhp:15,mp:4,mmp:4,str:5,vit:3,agi:5,exp:0,gold:40,w:0,a:0,herb:2,x:TOWN.x+1,y:TOWN.y,dir:2,boss:false,pals:[],box:[],mb:{},dex:{},chest:{},star:false};resetTrail()}
 function save(){try{localStorage.setItem(SKEY,JSON.stringify(P))}catch(e){}}
 function load(){try{const s=localStorage.getItem(SKEY);return s?JSON.parse(s):null}catch(e){return null}}
 const atk=()=>P.str+WEAPONS[P.w].a, def=()=>P.vit+ARMORS[P.a].d;
@@ -339,6 +365,20 @@ const MON={
   mirror(()=>{c.beginPath();c.moveTo(8,-40);c.lineTo(30,-36);c.lineWidth=4.5;c.strokeStyle=OL;c.lineCap='round';c.stroke()});
   if(fl){c.strokeStyle='#fff36a';c.lineWidth=3;[[-66,-30],[64,-60],[-58,40]].forEach(([x,y])=>{c.beginPath();c.moveTo(x,y);c.lineTo(x+8,y+8);c.lineTo(x+2,y+10);c.lineTo(x+10,y+20);c.stroke()})}
  },
+ meteora(t){ // ほしの まじん: 星の からだ・まわる 小さな星・金の ふち
+  const star=(r1,r2,rot)=>{c.beginPath();for(let j=0;j<10;j++){const r=j%2?r2:r1,a=-Math.PI/2+j*Math.PI/5+rot;c.lineTo(Math.cos(a)*r,Math.sin(a)*r)}c.closePath()};
+  for(let i=0;i<5;i++){const a=t*.8+i*1.2566;c.save();c.translate(Math.cos(a)*96,Math.sin(a)*40-6);star(11,5,t*2);fs('#ffe27a',3);c.restore()}
+  c.save();c.translate(0,10);const w=Math.sin(t*2)*.04;
+  star(84,44,w);c.lineJoin='round';fs('#ffcf3a',6);
+  star(70,36,w);c.fillStyle='#2f3f9e';c.fill();
+  star(50,26,w);c.fillStyle='#4b62c8';c.fill();
+  for(let i=0;i<7;i++){ell(hash(i,4)*80-40,hash(4,i)*60-30,1.8,1.8);c.fillStyle='#fff';c.fill()}
+  shine(-20,-22,10,5);
+  eye(-15,2,10,'#ffcf3a');eye(15,2,10,'#ffcf3a');
+  mirror(()=>{c.beginPath();c.moveTo(6,-14);c.lineTo(26,-10);c.lineWidth=4.5;c.strokeStyle=OL;c.lineCap='round';c.stroke()});
+  c.beginPath();c.moveTo(-9,20);c.quadraticCurveTo(0,26,9,20);c.lineWidth=3.5;c.strokeStyle=OL;c.stroke();
+  c.restore();
+ },
  boss(t){
   const f=Math.sin(t*2)*.08;
   mirror(()=>{c.save();c.translate(36,-10);c.rotate(-f);c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(40,-70,90,-56);c.quadraticCurveTo(78,-36,86,-20);c.quadraticCurveTo(66,-24,64,-2);c.quadraticCurveTo(44,-10,38,14);c.quadraticCurveTo(20,4,0,20);c.closePath();fs('#3a2560');c.restore()});
@@ -410,6 +450,15 @@ function drawHero(px,py,dir,T,moving){
  if(dir!==3){c.fillStyle='#ccd';c.fillRect(8,-2,2,10);c.fillStyle='#b5793e';c.fillRect(6,6,6,2)}
  c.restore();
 }
+function drawChest(px,py,star,T){
+ c.save();c.translate(px+16,py+18);
+ ell(0,9,11,3);c.fillStyle='rgba(0,0,0,.25)';c.fill();
+ c.beginPath();c.roundRect(-10,-6,20,14,3);fs(star?'#5d48b8':'#b5793e',2.5);
+ c.beginPath();c.roundRect(-10,-11,20,7,[5,5,1,1]);fs(star?'#7a63d6':'#cf9450',2.5);
+ c.fillStyle='#ffd34a';c.fillRect(-2,-6,4,5);
+ if(star)sparkle(T,16);
+ c.restore();
+}
 let mv=null; // 移動中
 function drawField(T){
  let cx=P.x,cy=P.y;
@@ -417,6 +466,7 @@ function drawField(T){
  const ox=VW/2-TS/2-cx*TS, oy=VW/2-TS/2-cy*TS;
  const x0=Math.floor(cx)-6,y0=Math.floor(cy)-6;
  for(let y=y0;y<=y0+12;y++)for(let x=x0;x<=x0+12;x++)drawTile(tile(x,y),x,y,Math.round(ox+x*TS),Math.round(oy+y*TS),T);
+ for(const b of CHESTS){if(P.chest[b.id]||(b.k==='star'&&!P.boss))continue;if(Math.abs(b.x-cx)>7||Math.abs(b.y-cy)>7)continue;drawChest(ox+b.x*TS,oy+b.y*TS,b.k==='star',T)}
  for(const g of GUARDS){if(P.mb[g.id])continue;const sx=ox+g.x*TS+16,sy=oy+g.y*TS+16;
   c.save();c.translate(sx,sy);ell(0,13,13,4);c.fillStyle='rgba(0,0,0,.25)';c.fill();
   c.translate(0,-2+Math.sin(T*3)*1.5);c.scale(.26,.26);MON[g.id](T);c.restore();
@@ -438,14 +488,14 @@ function drawField(T){
 let B=null; // バトル状態
 function drawBattle(T){
  const z=B.zone;
- const sky=z===4?['#1a0f2e','#4a2270']:z===3?['#ff9e6b','#7a5ec9']:z===2?['#8fd0ff','#d8f1ff']:['#9fe0ff','#e8fbff'];
+ const sky=z===5?['#060a2a','#24306e']:z===4?['#1a0f2e','#4a2270']:z===3?['#ff9e6b','#7a5ec9']:z===2?['#8fd0ff','#d8f1ff']:['#9fe0ff','#e8fbff'];
  let sx=0,sy=0;if(B.shake>0){sx=(Math.random()-.5)*B.shake;sy=(Math.random()-.5)*B.shake;B.shake*=.85;if(B.shake<.5)B.shake=0}
  c.save();c.translate(sx,sy);
  let g=c.createLinearGradient(0,0,0,VW);g.addColorStop(0,sky[0]);g.addColorStop(.62,sky[1]);c.fillStyle=g;c.fillRect(-10,-10,VW+20,VW+20);
  if(z<4){c.fillStyle='rgba(255,255,255,.8)';[[60,50],[270,80]].forEach(([x,y],i)=>{const xx=(x+T*6*(i+1))%(VW+80)-40;ell(xx,y,26,10);c.fill();ell(xx+18,y-6,18,10);c.fill()})}
  else{for(let i=0;i<30;i++){c.fillStyle=`rgba(255,255,255,${.3+.3*Math.sin(T*2+i)})`;c.fillRect(hash(i,1)*VW,hash(1,i)*160,2,2)}}
- c.fillStyle=z===4?'#2a1846':z===3?'#5e8a4a':'#6fc24e';c.fillRect(-10,196,VW+20,200);
- c.fillStyle=z===4?'#3a2560':z===3?'#77a35c':'#85d462';ell(VW/2,222,120,26);c.fill();
+ c.fillStyle=z===5?'#161c48':z===4?'#2a1846':z===3?'#5e8a4a':'#6fc24e';c.fillRect(-10,196,VW+20,200);
+ c.fillStyle=z===5?'#27316e':z===4?'#3a2560':z===3?'#77a35c':'#85d462';ell(VW/2,222,120,26);c.fill();
  ell(VW/2,222,120,26);c.strokeStyle='rgba(0,0,0,.12)';c.lineWidth=3;c.stroke();
  const e=B.e;
  if(e.alpha>0){
@@ -494,13 +544,14 @@ function drawFx(f,k){
 
 /* ---------- ずかん ---------- */
 // P.dex[id] = {s:であった かず, k:たおした かず, j:なかまに した, shs:いろちがいを みた, shj:いろちがいを なかまに した}
-const DEX=['poteri','chupi','moku','homu','kurage','iwa','munya','kujira','moriguma','raigaru','boss'];
-const DEXW={poteri:'はじまりの そうげん',chupi:'はじまりの そうげん',moku:'はじまりの もり',homu:'はしの むこう',kurage:'はしの むこう',iwa:'はしの むこう',munya:'しろの ちかくの やま',kujira:'しろの ちかくの やま',moriguma:'はしの まんなか',raigaru:'しろへの やまみち',boss:'まおうの しろ'};
+const DEX=['poteri','chupi','moku','homu','kurage','iwa','munya','kujira','moriguma','raigaru','boss','meteora'];
+const DEXW={poteri:'はじまりの そうげん',chupi:'はじまりの そうげん',moku:'はじまりの もり',homu:'はしの むこう',kurage:'はしの むこう',iwa:'はしの むこう',munya:'しろの ちかくの やま',kujira:'しろの ちかくの やま',moriguma:'はしの まんなか',raigaru:'しろへの やまみち',boss:'まおうの しろ',meteora:'まおうの しろの おく'};
 const dexOf=id=>P.dex[id]||(P.dex[id]={});
 // 前の版の記録から わかる ぶんを うめる (なかま・たおした ボス)。保存が あっても 足りない物だけ 足す
 function dexFill(){for(const p of[...P.pals,...P.box]){const d=dexOf(p.id);d.s=Math.max(d.s||0,1);d.j=1;if(p.sh){d.shs=1;d.shj=1}}
  for(const g of GUARDS)if(P.mb[g.id]){const d=dexOf(g.id);d.s=Math.max(d.s||0,1);d.k=Math.max(d.k||0,1)}
- if(P.boss){const d=dexOf('boss');d.s=Math.max(d.s||0,1);d.k=Math.max(d.k||0,1)}}
+ if(P.boss){const d=dexOf('boss');d.s=Math.max(d.s||0,1);d.k=Math.max(d.k||0,1)}
+ if(P.star){const d=dexOf('meteora');d.s=Math.max(d.s||0,1);d.k=Math.max(d.k||0,1)}}
 const dexSeen=()=>DEX.filter(id=>P.dex[id]&&P.dex[id].s).length;
 const dexJoined=()=>Object.keys(PALS).filter(id=>P.dex[id]&&P.dex[id].j).length;
 async function dexReward(){ // なかまを 8 しゅるい ぜんぶ そろえたら 1 かいだけ
@@ -570,8 +621,10 @@ async function onArrive(from){
  const gd=guardAt(P.x,P.y);
  if(gd){busy=true;const went=await guardEvent(gd);if(!went){P.x=from.x;P.y=from.y;resetTrail()}save();busy=false;return}
  if(t==='T'){busy=true;await town();P.x=from.x;P.y=from.y;resetTrail();save();busy=false;return}
+ const ch=chestAt(P.x,P.y);
+ if(ch){busy=true;statEl.style.display='none';await openChest(ch);save();busy=false;return}
  if(t==='C'&&!P.boss){busy=true;const went=await castle();if(!went){P.x=from.x;P.y=from.y}save();busy=false;return}
- if(t==='C'&&P.boss){busy=true;await say('しろには もう だれも いない。\nしずかな かぜが ふいている。');hideMsg();P.x=from.x;P.y=from.y;busy=false;return}
+ if(t==='C'&&P.boss){busy=true;await starGate();save();hideMsg();P.x=from.x;P.y=from.y;resetTrail();busy=false;return}
  const rate=t==='f'?1/8:t==='='?0:1/18;
  if(steps>3&&Math.random()<rate){
   busy=true;const z=zoneAt(P.x,P.y);let list=ZONE[z];
@@ -668,6 +721,19 @@ async function castle(){ // returns true if entered
  await say('ノクタール「ほう…ちいさな ゆうしゃか。\nこの せかいを くらやみに してやるのだ！」');
  await battle('boss',4);return true;
 }
+async function starGate(){ // まおうを たおしたあとの しろ
+ statEl.style.display='none';
+ if(P.star){await say('しろには もう だれも いない。\nよぞらに ほしが きらきら ひかっている。');return}
+ const n=kakera();
+ if(n<STARS){await say(`しろの おくに ふしぎな とびらが ある。\nほしの くぼみが 5つ……\n(ほしのかけら ${n}／${STARS})`);return}
+ await say('ほしのかけらが ひかりだし\nとびらが ゆっくりと ひらいた……');
+ show('なかへ はいる？（めやす Lv 18）');
+ const k=await choose(['はいる','やめておく'],{withMsg:true});
+ if(k!==0)return;
+ SE.boss();
+ await say('メテオラ「ノクタールを たおしたのは おまえか。\nほしの ちからで ためして やろう！」');
+ await battle('meteora',5);
+}
 function fieldMenu(){
  if(busy||state!=='field'||mv)return;
  busy=true;(async()=>{
@@ -676,7 +742,7 @@ function fieldMenu(){
    if(i===0){
     let who=members()[0];
     if(P.pals.length){const ms=members();const k=await choose([...ms.map(m=>m.name),'もどる']);if(k>=ms.length)continue;who=ms[k]}
-    if(who.hero)await say(`ゆうしゃ　Lv ${P.lv}　つぎのLvまで ${P.lv>=20?'-':NEED[P.lv+1]-P.exp}\nHP ${P.hp}/${P.mhp}　MP ${P.mp}/${P.mmp}\nこうげき ${atk()}　しゅび ${def()}　すばやさ ${P.agi}\n${WEAPONS[P.w].n} ／ ${ARMORS[P.a].n}`);
+    if(who.hero)await say(`${P.star?'ほしの ':''}ゆうしゃ　Lv ${P.lv}　つぎのLvまで ${P.lv>=20?'-':NEED[P.lv+1]-P.exp}\nHP ${P.hp}/${P.mhp}　MP ${P.mp}/${P.mmp}\nこうげき ${atk()}　しゅび ${def()}　すばやさ ${P.agi}\n${WEAPONS[P.w].n} ／ ${ARMORS[P.a].n}`);
     else await say(palInfo(who.o));
    }
    else if(i===1){const hs=SPELLS.filter(s=>P.lv>=s.lv&&(s.k==='heal'||s.k==='full'));
@@ -801,6 +867,7 @@ async function enemyTurn(){
   if(e.sp&&Math.random()<e.sp.r){
    if(e.sp.fx==='fire'){B.fx.push({k:'efire',t:0,d:.7});SE.fire()}
    if(e.sp.fx==='bolt'){B.white=.8;SE.fire()}
+   if(e.sp.fx==='star'){B.fx.push({k:'star',t:0,d:.9});B.white=.5;SE.fire()}
    await say(`${e.name}は ${e.sp.t}`);
    if(e.sp.all){for(const m of members().filter(m=>m.o.hp>0))await hurt(m,rnd(e.sp.min,e.sp.max))}
    else await hurt(pickTarget(),rnd(e.sp.min,e.sp.max));
@@ -825,6 +892,9 @@ async function victory(){
  if(B.final){SE.win();{const dx=dexOf('boss');dx.k=(dx.k||0)+1}await say('ノクタールを たおした！');await ending();return}
  SE.win();
  {const dx=dexOf(e.id);dx.k=(dx.k||0)+1}
+ if(e.id==='meteora'){P.star=true;fullHeal();SE.lv();await say('メテオラを たおした！');
+  await say('メテオラ「みごとだ……ちいさな ゆうしゃよ。\nおまえこそ ほしの ゆうしゃだ」');
+  await say('ゆうしゃは「ほしの ゆうしゃ」の\nしょうごうを てにいれた！');save();return}
  await say(`${e.name}を やっつけた！`);
  P.exp+=e.exp;P.gold+=e.g;
  await say(`けいけんち ${e.exp}ポイント かくとく！\n${e.g}ゴールドを てにいれた！`);
@@ -888,6 +958,8 @@ async function ending(){
  state='end';endT=0;
  await new Promise(r=>{endRes=r});
  state='field';P.x=CASTLE.x;P.y=CASTLE.y+2;resetTrail();save();
+ await say('そのとき そらから ほしのかけらが 5つ\nせかいの どこかへ おちていった……');
+ await say('(たからばこに はいって いるらしい。\nメニューの「もくひょう」で ばしょが わかるよ)');hideMsg();
 }
 let endT=0,endRes=null;
 function drawEnd(T){
@@ -907,7 +979,7 @@ async function titleMenu(){
  const sv=load();
  const opts=sv?['つづきから','はじめから']:['はじめから'];
  const i=await choose(opts);
- if(sv&&i===0){P=Object.assign((newP(),P),sv);P.pals=P.pals||[];P.box=P.box||[];P.mb=P.mb||{};P.dex=P.dex||{};dexFill();resetTrail()}
+ if(sv&&i===0){P=Object.assign((newP(),P),sv);P.pals=P.pals||[];P.box=P.box||[];P.mb=P.mb||{};P.dex=P.dex||{};P.chest=P.chest||{};dexFill();resetTrail()}
  else{if(sv){show('いまの きろくは きえてしまいます。\nほんとうに はじめから？');const k=await choose(['はい','いいえ'],{withMsg:true});hideMsg();if(k!==0)return titleMenu()}
   newP();state='field';busy=true;
   await say('まおう ノクタールが せかいを\nくらやみで つつもうと している……');
@@ -971,6 +1043,6 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 
 resize();requestAnimationFrame(loop);
 titleMenu();
-window.__app={state:()=>state,P:()=>P,busy:()=>busy,menu:()=>menuItems.map(o=>typeof o==='string'?o:o.t),menuOpen:()=>!!menuRes,save:()=>save(),dexSel:()=>dexSel,shiny:()=>{nextShiny=true},battle:(id,z)=>{busy=true;return battle(id,z).then(()=>{busy=false})},enemy:()=>B&&B.e,tint:v=>{TINT={h:120};const r=tintCol(v);TINT=null;return r},dex:()=>P.dex}; // テストから中をのぞく入口
+window.__app={state:()=>state,P:()=>P,busy:()=>busy,menu:()=>menuItems.map(o=>typeof o==='string'?o:o.t),menuOpen:()=>!!menuRes,save:()=>save(),dexSel:()=>dexSel,shiny:()=>{nextShiny=true},battle:(id,z)=>{busy=true;return battle(id,z).then(()=>{busy=false})},enemy:()=>B&&B.e,tint:v=>{TINT={h:120};const r=tintCol(v);TINT=null;return r},dex:()=>P.dex,chests:()=>CHESTS,kakera:()=>kakera(),goal:()=>goalText(),tile:(x,y)=>tile(x,y),spots:()=>({town:TOWN,castle:CASTLE,guards:GUARDS.map(g=>({x:g.x,y:g.y}))}),gate:()=>{busy=true;return starGate().then(()=>{hideMsg();busy=false})}}; // テストから中をのぞく入口
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
