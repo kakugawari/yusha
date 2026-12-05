@@ -29,7 +29,8 @@ const SE={
  buy:()=>seq([988,1319],.07),
  boss:()=>seq([131,0,131,123,117,110],.14,'sawtooth',.1),
  dead:()=>seq([392,370,349,330,311,294],.2,'triangle',.1),
- step:()=>tone(160,.03,'triangle',.03)
+ step:()=>tone(160,.03,'triangle',.03),
+ shiny:()=>seq([1568,2093,1568,2093,2637],.06,'triangle',.09)
 };
 
 /* ---------- マップ ---------- */
@@ -121,9 +122,12 @@ const PALS={
 };
 const JOIN={1:[1,4,.3],2:[4,9,.22],3:[8,14,.15]}; // [さいていLv,さいこうLv,なかまになる確率]
 const MAXPAL=3;
-function makePal(id,zone){const b=PALS[id],[mn,mx]=JOIN[zone],lv=Math.max(mn,Math.min(mx,P.lv)),g=b.gr,k=lv-1,mhp=b.hp+g[0]*k;
- return{id,lv,exp:NEED[lv],hp:mhp,mhp,atk:b.atk+g[1]*k,def:b.def+g[2]*k,agi:b.agi+g[3]*k}}
-const members=()=>[{name:'ゆうしゃ',o:P,hero:true},...P.pals.map(p=>({name:EN[p.id].name,o:p}))];
+function makePal(id,zone,sh){const b=PALS[id],[mn,mx]=JOIN[zone],lv=Math.max(mn,Math.min(mx,P.lv)),g=b.gr,k=lv-1,mhp=b.hp+g[0]*k;
+ const p={id,lv,exp:NEED[lv],hp:mhp,mhp,atk:b.atk+g[1]*k,def:b.def+g[2]*k,agi:b.agi+g[3]*k};
+ if(sh){p.sh=1;for(const q of['mhp','atk','def','agi'])p[q]=Math.ceil(p[q]*1.15);p.hp=p.mhp} // 色ちがいは 1.15 ばい
+ return p}
+const palName=p=>EN[p.id].name+(p.sh?'★':'');
+const members=()=>[{name:'ゆうしゃ',o:P,hero:true},...P.pals.map(p=>({name:palName(p),o:p}))];
 const atkOf=m=>m.hero?atk():m.o.atk, defOf=m=>m.hero?def():m.o.def;
 const allDown=()=>members().every(m=>m.o.hp<=0);
 let trail=[];
@@ -132,7 +136,7 @@ function resetTrail(){trail=[0,1,2].map(()=>({x:P.x,y:P.y}))}
 /* ---------- セーブ ---------- */
 const SKEY='chiisana-yuusha-v1';
 let P;
-function newP(){P={lv:1,hp:15,mhp:15,mp:4,mmp:4,str:5,vit:3,agi:5,exp:0,gold:40,w:0,a:0,herb:2,x:TOWN.x+1,y:TOWN.y,dir:2,boss:false,pals:[],box:[],mb:{}};resetTrail()}
+function newP(){P={lv:1,hp:15,mhp:15,mp:4,mmp:4,str:5,vit:3,agi:5,exp:0,gold:40,w:0,a:0,herb:2,x:TOWN.x+1,y:TOWN.y,dir:2,boss:false,pals:[],box:[],mb:{},dex:{}};resetTrail()}
 function save(){try{localStorage.setItem(SKEY,JSON.stringify(P))}catch(e){}}
 function load(){try{const s=localStorage.getItem(SKEY);return s?JSON.parse(s):null}catch(e){return null}}
 const atk=()=>P.str+WEAPONS[P.w].a, def=()=>P.vit+ARMORS[P.a].d;
@@ -355,6 +359,26 @@ const MON={
  }
 };
 
+/* ---------- 色ちがい・かげ (ずかん) ---------- */
+// 色ちがいは 色相を回す (灰色・白・黒の輪郭は そのまま)。かげは ぜんぶ 1 色にする
+const SHINY={poteri:{h:-60},chupi:{h:130},moku:{h:150,s:1.6},homu:{h:180},kurage:{h:-150},iwa:{h:-200,s:3},munya:{h:-100},kujira:{h:-170}};
+let TINT=null; // {h,s} か 'shadow'
+function hexHsl(v){let m=/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);if(!m)return null;let h=m[1];if(h.length===3)h=[...h].map(x=>x+x).join('');
+ const r=parseInt(h.slice(0,2),16)/255,g=parseInt(h.slice(2,4),16)/255,b=parseInt(h.slice(4,6),16)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;
+ let hh=0,ss=0;if(d){ss=d/(1-Math.abs(2*l-1));hh=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;hh*=60}return[hh,ss,l]}
+function tintCol(v){
+ if(typeof v!=='string')return v;
+ if(TINT==='shadow')return /^rgba/.test(v)?'rgba(0,0,0,0)':v===OL?'#1b1626':'#3d3656';
+ if(v===OL)return v;const q=hexHsl(v);if(!q||q[1]<.08)return v;
+ return `hsl(${(q[0]+TINT.h+720)%360},${Math.min(100,q[1]*(TINT.s||1)*100)}%,${q[2]*100}%)`}
+for(const k of['fillStyle','strokeStyle']){const pd=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,k);
+ Object.defineProperty(c,k,{get(){return pd.get.call(this)},set(v){pd.set.call(this,TINT?tintCol(v):v)}})}
+function drawMon(id,T,mode){TINT=mode==='shadow'?'shadow':mode?SHINY[id]||{h:180}:null;try{MON[id](T)}finally{TINT=null}}
+// 色ちがいの きらきら (いまの座標の まわりに 4 つ)
+function sparkle(T,r){for(let i=0;i<4;i++){const a=i*1.57+T*.7,k=(Math.sin(T*5+i*2)+1)/2;if(k<.35)continue;
+ const x=Math.cos(a)*r,y=Math.sin(a)*r*.8,z=4+k*6;c.save();c.translate(x,y);c.globalAlpha=k;c.fillStyle='#fff6a8';
+ c.beginPath();for(let j=0;j<8;j++){const rr=j%2?z*.3:z,aa=j*Math.PI/4;c.lineTo(Math.cos(aa)*rr,Math.sin(aa)*rr)}c.closePath();c.fill();c.restore()}}
+
 /* ---------- フィールド描画 ---------- */
 function hash(x,y){let h=x*374761393+y*668265263;h=(h^(h>>13))*1274126177;return ((h^(h>>16))>>>0)/4294967295}
 function drawGrass(px,py,x,y){c.fillStyle='#78c955';c.fillRect(px,py,TS,TS);
@@ -405,7 +429,7 @@ function drawField(T){
   ell(0,12,9,3);c.fillStyle='rgba(0,0,0,.2)';c.fill();
   c.translate(0,-Math.abs(Math.sin(T*(mv?16:4)+i))*2);c.scale(.2,.2);
   if(p.hp<=0)c.globalAlpha=.45;
-  MON[p.id](T+i);c.restore();
+  drawMon(p.id,T+i,p.sh);if(p.sh)sparkle(T+i,70);c.restore();
  }
  drawHero(VW/2-TS/2,VW/2-TS/2,P.dir,T,!!mv);
 }
@@ -430,7 +454,7 @@ function drawBattle(T){
   c.save();c.globalAlpha=e.alpha;
   ell(VW/2,222,60*s,13);c.fillStyle='rgba(0,0,0,.22)';c.fill();
   const visible=!(e.flash>0&&Math.floor(e.flash*20)%2===0);
-  if(visible){c.translate(VW/2+(e.lunge||0)*0,(e.sc?172:158)+bob+(e.lunge||0)*20);c.scale(s*br,s/br);MON[e.id](T)}
+  if(visible){c.translate(VW/2+(e.lunge||0)*0,(e.sc?172:158)+bob+(e.lunge||0)*20);c.scale(s*br,s/br);drawMon(e.id,T,e.sh);if(e.sh)sparkle(T,90)}
   c.restore();
   if(e.flash>0)e.flash-=1/60;
  }
@@ -466,6 +490,60 @@ function drawFx(f,k){
  else if(f.k==='bolt'){c.globalAlpha=1-k;c.strokeStyle='#fff6a0';c.lineWidth=7;c.beginPath();let x=X+10,y=0;c.moveTo(x,y);while(y<Y+30){x+=rnd(-18,18);y+=22;c.lineTo(x,y)}c.stroke();c.globalAlpha=1}
  else if(f.k==='star'){for(let i=0;i<9;i++){const sx=hash(i,3)*VW,sy=-20+k*280-hash(3,i)*120;c.fillStyle=i%2?'#ffe27a':'#fff';ell(sx+k*60,sy,6,6);c.fill();c.strokeStyle='rgba(255,230,120,.6)';c.lineWidth=3;c.beginPath();c.moveTo(sx+k*60,sy);c.lineTo(sx+k*60-30,sy-50);c.stroke()}}
  else if(f.k==='heal'){for(let i=0;i<12;i++){c.fillStyle=`rgba(150,255,190,${1-k})`;ell(hash(i,9)*VW,VW-k*VW*hash(9,i)-40,4,4);c.fill()}}
+}
+
+/* ---------- ずかん ---------- */
+// P.dex[id] = {s:であった かず, k:たおした かず, j:なかまに した, shs:いろちがいを みた, shj:いろちがいを なかまに した}
+const DEX=['poteri','chupi','moku','homu','kurage','iwa','munya','kujira','moriguma','raigaru','boss'];
+const DEXW={poteri:'はじまりの そうげん',chupi:'はじまりの そうげん',moku:'はじまりの もり',homu:'はしの むこう',kurage:'はしの むこう',iwa:'はしの むこう',munya:'しろの ちかくの やま',kujira:'しろの ちかくの やま',moriguma:'はしの まんなか',raigaru:'しろへの やまみち',boss:'まおうの しろ'};
+const dexOf=id=>P.dex[id]||(P.dex[id]={});
+// 前の版の記録から わかる ぶんを うめる (なかま・たおした ボス)。保存が あっても 足りない物だけ 足す
+function dexFill(){for(const p of[...P.pals,...P.box]){const d=dexOf(p.id);d.s=Math.max(d.s||0,1);d.j=1;if(p.sh){d.shs=1;d.shj=1}}
+ for(const g of GUARDS)if(P.mb[g.id]){const d=dexOf(g.id);d.s=Math.max(d.s||0,1);d.k=Math.max(d.k||0,1)}
+ if(P.boss){const d=dexOf('boss');d.s=Math.max(d.s||0,1);d.k=Math.max(d.k||0,1)}}
+const dexSeen=()=>DEX.filter(id=>P.dex[id]&&P.dex[id].s).length;
+const dexJoined=()=>Object.keys(PALS).filter(id=>P.dex[id]&&P.dex[id].j).length;
+async function dexReward(){ // なかまを 8 しゅるい ぜんぶ そろえたら 1 かいだけ
+ if(P.dexRew||dexJoined()<Object.keys(PALS).length)return;
+ P.dexRew=1;P.gold+=1000;SE.lv();updStat();save();
+ await say('ずかんの なかまが ぜんぶ そろった！\nごほうびに 1000ゴールドを もらった！');
+}
+let dexSel=0,dexRes=null;
+function dexOpen(){hideMsg();statEl.style.display='none';dexSel=0;state='dex';SE.cur();
+ return new Promise(r=>{dexRes=()=>{dexRes=null;state='field';r()}}).then(()=>dexReward())}
+function dexMove(d){const n=DEX.length;
+ if(d===0)dexSel=dexSel-4>=0?dexSel-4:dexSel;else if(d===2)dexSel=Math.min(n-1,dexSel+4);
+ else if(d===1)dexSel=(dexSel+1)%n;else dexSel=(dexSel-1+n)%n;SE.cur()}
+const DX0=50,DCW=82,DCH=70; // ます目の上・はば・たかさ
+function dexCell(i){return{x:10+(i%4)*DCW+2,y:DX0+Math.floor(i/4)*DCH}}
+function drawDex(T){
+ c.fillStyle='#fbf4e3';c.fillRect(0,0,VW,VW);
+ c.textAlign='left';c.fillStyle=OL;c.font='900 20px "Hiragino Maru Gothic ProN",sans-serif';c.fillText('ずかん'+(P.dexRew?' 👑':''),14,32);
+ c.font='700 13px "Hiragino Maru Gothic ProN",sans-serif';c.textAlign='right';
+ c.fillText(`みつけた ${dexSeen()}/${DEX.length}　なかま ${dexJoined()}/${Object.keys(PALS).length}`,VW-12,31);
+ DEX.forEach((id,i)=>{const{x,y}=dexCell(i),d=P.dex[id]||{},sel=i===dexSel;
+  c.fillStyle=sel?'#ffe9a8':'#efe2c4';c.beginPath();c.roundRect(x,y,DCW-6,DCH-6,10);c.fill();
+  if(sel){c.lineWidth=3;c.strokeStyle='#d6455a';c.stroke()}
+  c.save();c.translate(x+(DCW-6)/2,y+32);const big=EN[id].big;c.scale(big?.2:.27,big?.2:.27);
+  drawMon(id,T+i,d.s?(d.shj?true:null):'shadow');c.restore();
+  c.font='800 11px sans-serif';c.textAlign='left';c.fillStyle='#8c7754';c.fillText('No.'+(i+1),x+5,y+13);
+  c.textAlign='right';
+  if(PALS[id]&&d.j){c.fillStyle='#d6455a';c.fillText('♥',x+DCW-11,y+13)}
+  if(!PALS[id]&&d.k){c.fillStyle='#4a64c8';c.fillText('✔',x+DCW-11,y+13)}
+  if(d.shs){c.fillStyle=d.shj?'#e0a400':'#c9b98f';c.fillText('✦',x+DCW-11,y+DCH-12)}
+ });
+ // せつめい
+ const id=DEX[dexSel],d=P.dex[id]||{},y=DX0+3*DCH+2;
+ c.fillStyle='#fff';c.beginPath();c.roundRect(10,y,VW-20,VW-y-8,10);c.fill();c.lineWidth=3;c.strokeStyle=OL;c.stroke();
+ c.textAlign='left';c.fillStyle=OL;c.font='900 15px "Hiragino Maru Gothic ProN",sans-serif';
+ c.fillText(d.s?EN[id].name:'？？？',22,y+22);
+ c.font='700 12px "Hiragino Maru Gothic ProN",sans-serif';
+ const L=d.s?[`であった ${d.s}　たおした ${d.k||0}`+(PALS[id]?`　なかま ${d.j?'○':'－'}`:''),
+   PALS[id]?(d.j?`とくぎ：${PALS[id].sk.n}`:'まだ なかまに なっていない')+(d.shs?`　いろちがい ${d.shj?'なかま':'みた'}`:''):(d.k?'たおした！':'まだ たおしていない')]
+  :[`ばしょ：${DEXW[id]}`,'まだ であっていない'];
+ if(d.s)L.push(`ばしょ：${DEXW[id]}`);
+ L.forEach((l,k)=>c.fillText(l,22,y+42+k*17));
+ c.textAlign='right';c.fillStyle='#8c7754';c.font='700 11px sans-serif';c.fillText('B で とじる',VW-22,y+22);
 }
 
 /* ---------- タイトル ---------- */
@@ -546,7 +624,7 @@ async function town(){
  hideMsg();save();inTown=false;
 }
 function fullHeal(){P.hp=P.mhp;P.mp=P.mmp;P.pals.forEach(p=>p.hp=p.mhp)}
-const palLabel=p=>({t:EN[p.id].name,s:`Lv${p.lv} HP${p.hp}/${p.mhp}`});
+const palLabel=p=>({t:palName(p),s:`Lv${p.lv} HP${p.hp}/${p.mhp}`});
 async function ranch(){
  await say(P.pals.length+P.box.length?'ぼくじょうへ ようこそ！\nなかまを あずけたり つれていけるよ。':'ぼくじょうへ ようこそ！\nなかまに なった モンスターを\nここで あずかって あげるよ。');
  while(true){
@@ -557,12 +635,12 @@ async function ranch(){
    if(P.pals.length>=MAXPAL){await say(`なかまは ${MAXPAL}ひきまで つれていけるよ。\nさきに だれかを あずけてね。`);continue}
    show('だれを つれていく？');
    const j=await choose([...P.box.map(palLabel),'もどる'],{withMsg:true});
-   if(j<P.box.length){const p=P.box.splice(j,1)[0];p.hp=p.mhp;P.pals.push(p);SE.buy();await say(`${EN[p.id].name}が なかまに くわわった！`)}
+   if(j<P.box.length){const p=P.box.splice(j,1)[0];p.hp=p.mhp;P.pals.push(p);SE.buy();await say(`${palName(p)}が なかまに くわわった！`)}
   }else if(k===1){
    if(!P.pals.length){await say('つれている なかまが いないよ。');continue}
    show('だれを あずける？');
    const j=await choose([...P.pals.map(palLabel),'もどる'],{withMsg:true});
-   if(j<P.pals.length){const p=P.pals.splice(j,1)[0];P.box.push(p);await say(`${EN[p.id].name}を ぼくじょうに あずけた。`)}
+   if(j<P.pals.length){const p=P.pals.splice(j,1)[0];P.box.push(p);await say(`${palName(p)}を ぼくじょうに あずけた。`)}
   }else if(k===2){
    const all=[...P.pals,...P.box];
    if(!all.length){await say('まだ なかまが いないよ。');continue}
@@ -571,7 +649,7 @@ async function ranch(){
   }else break;
  }
 }
-const palInfo=p=>`${EN[p.id].name}　Lv ${p.lv}　HP ${p.hp}/${p.mhp}\nこうげき ${p.atk}　しゅび ${p.def}　すばやさ ${p.agi}\nとくぎ：${PALS[p.id].sk.n}\n(${PALS[p.id].d})`;
+const palInfo=p=>`${palName(p)}${p.sh?'（いろちがい）':''}　Lv ${p.lv}　HP ${p.hp}/${p.mhp}\nこうげき ${p.atk}　しゅび ${p.def}　すばやさ ${p.agi}\nとくぎ：${PALS[p.id].sk.n}\n(${PALS[p.id].d})`;
 async function pickAlly(){
  const ms=members();if(ms.length===1)return ms[0];
  const k=await choose([...ms.map(m=>({t:m.name,s:`HP ${m.o.hp}/${m.o.mhp}`,off:m.o.hp<=0})),'もどる']);
@@ -594,7 +672,7 @@ function fieldMenu(){
  if(busy||state!=='field'||mv)return;
  busy=true;(async()=>{
   while(true){
-   const i=await choose(['つよさ','じゅもん','どうぐ','もくひょう','とじる'],{cols:2});
+   const i=await choose(['つよさ','じゅもん','どうぐ','ずかん','もくひょう','とじる'],{cols:2});
    if(i===0){
     let who=members()[0];
     if(P.pals.length){const ms=members();const k=await choose([...ms.map(m=>m.name),'もどる']);if(k>=ms.length)continue;who=ms[k]}
@@ -607,7 +685,8 @@ function fieldMenu(){
      if(k<hs.length){const s=hs[k];if(P.mp<s.mp)await say('MPが たりない！');else{const t=await pickAlly();if(t){P.mp-=s.mp;const h=healOn(t,healAmt(s,t));SE.heal();updStat();await say(`ゆうしゃは ${s.n}を となえた！\n${t.name}の HPが ${h} かいふくした！`)}}}}}
    else if(i===2){if(P.herb<=0)await say('なにも もっていない。');
     else{const k=await choose([{t:'やくそう',s:'×'+P.herb},'もどる']);if(k===0){const t=await pickAlly();if(t){P.herb--;const h=healOn(t,rnd(22,30));SE.heal();updStat();await say(`やくそうを つかった！\n${t.name}の HPが ${h} かいふくした！`)}}}}
-   else if(i===3){await say(goalText())}
+   else if(i===3){await dexOpen()}
+   else if(i===4){await say(goalText())}
    else break;
    updStat();
   }
@@ -618,14 +697,20 @@ const healAmt=(s,t)=>s.k==='full'?t.o.mhp:rnd(18,24)+P.lv*3;
 function healOn(t,h){const b=t.o.hp;t.o.hp=Math.min(t.o.mhp,t.o.hp+h);return t.o.hp-b}
 
 /* ---------- バトル ---------- */
+const SHINY_P=1/64; // 色ちがいが でる かくりつ
+let nextShiny=false; // テスト用: つぎの せんとうを 色ちがいに
 async function battle(id,zone){
  const d=EN[id];
- B={zone,boss:!!d.big,final:id==='boss',e:{id,...d,hp:d.hp,alpha:1,flash:0,pop:0,stun:0},fx:[],shake:0,red:0,white:0};
+ const sh=!!PALS[id]&&(nextShiny||Math.random()<SHINY_P);nextShiny=false;
+ B={zone,boss:!!d.big,final:id==='boss',e:{id,...d,hp:d.hp,alpha:1,flash:0,pop:0,stun:0,sh},fx:[],shake:0,red:0,white:0};
+ if(sh){B.e.exp*=3;B.e.g*=3}
+ const dx=dexOf(id);dx.s=(dx.s||0)+1;if(sh)dx.shs=1;
  SE.enc();
  // エンカウント演出
  for(let i=0;i<3;i++){flashEl(true);await wait(70);flashEl(false);await wait(70)}
  state='battle';updStat();statEl.style.display='grid';
- await say(`${d.name}が あらわれた！`);
+ if(sh){SE.shiny();await say(`おや？ いろの ちがう\n${d.name}が あらわれた！`)}
+ else await say(`${d.name}が あらわれた！`);
  const e=B.e;let result=null;
  while(!result){
   updStat();
@@ -676,7 +761,7 @@ async function battle(id,zone){
  statEl.style.display='none';hideMsg();if(state==='battle')state='field';steps=0;save();
 }
 async function palAct(p){
- const e=B.e,b=PALS[p.id],sk=b.sk,nm=EN[p.id].name;
+ const e=B.e,b=PALS[p.id],sk=b.sk,nm=palName(p);
  const alive=members().filter(m=>m.o.hp>0);
  const weak=alive.filter(m=>m.o.hp<m.o.mhp*.5).sort((a,c)=>a.o.hp/a.o.mhp-c.o.hp/c.o.mhp);
  const amt=()=>Math.floor((sk.b+p.lv*sk.m)*(.9+Math.random()*.2));
@@ -737,8 +822,9 @@ async function hurt(m,dm){
 async function victory(){
  const e=B.e;
  let fadeOut=setInterval(()=>{e.alpha-=.06;if(e.alpha<=0){e.alpha=0;clearInterval(fadeOut)}},30);
- if(B.final){SE.win();await say('ノクタールを たおした！');await ending();return}
+ if(B.final){SE.win();{const dx=dexOf('boss');dx.k=(dx.k||0)+1}await say('ノクタールを たおした！');await ending();return}
  SE.win();
+ {const dx=dexOf(e.id);dx.k=(dx.k||0)+1}
  await say(`${e.name}を やっつけた！`);
  P.exp+=e.exp;P.gold+=e.g;
  await say(`けいけんち ${e.exp}ポイント かくとく！\n${e.g}ゴールドを てにいれた！`);
@@ -754,7 +840,7 @@ async function victory(){
   p.exp+=e.exp;const g=PALS[p.id].gr;
   while(p.lv<20&&p.exp>=NEED[p.lv+1]){
    p.lv++;const dh=g[0]+rnd(0,1);p.mhp+=dh;if(p.hp>0)p.hp+=dh;p.atk+=g[1];p.def+=g[2];p.agi+=g[3];
-   SE.lv();updStat();await say(`${EN[p.id].name}の レベルが ${p.lv}に あがった！`);
+   SE.lv();updStat();await say(`${palName(p)}の レベルが ${p.lv}に あがった！`);
   }
  }
  const gd=GUARDS.find(g=>g.id===e.id);
@@ -763,7 +849,7 @@ async function victory(){
  members().forEach(m=>{if(m.o.hp<=0)m.o.hp=1});
  // なかまに なりたがる？
  const jz=Math.min(3,B.zone);
- if(PALS[e.id]&&Math.random()<JOIN[jz][2]){
+ if(PALS[e.id]&&Math.random()<(e.sh?.6:JOIN[jz][2])){
   clearInterval(fadeOut);
   await wait(400);
   fadeOut=setInterval(()=>{e.alpha+=.08;if(e.alpha>=1){e.alpha=1;clearInterval(fadeOut)}},30);
@@ -773,10 +859,12 @@ async function victory(){
   show(`${e.name}を なかまに しますか？`);
   const k=await choose(['なかまに する','しない'],{withMsg:true});
   if(k===0){
-   const p=makePal(e.id,jz);
+   const p=makePal(e.id,jz,e.sh);
+   {const dx=dexOf(e.id);dx.j=1;if(e.sh)dx.shj=1}
    SE.lv();
-   if(P.pals.length<MAXPAL){P.pals.push(p);updStat();await say(`${e.name}が なかまに くわわった！`)}
-   else{P.box.push(p);await say(`${e.name}が なかまに なった！\nなかまが いっぱいなので\nまちの ぼくじょうへ おくられた。`)}
+   if(P.pals.length<MAXPAL){P.pals.push(p);updStat();await say(`${palName(p)}が なかまに くわわった！`)}
+   else{P.box.push(p);await say(`${palName(p)}が なかまに なった！\nなかまが いっぱいなので\nまちの ぼくじょうへ おくられた。`)}
+   await dexReward();
   }else{
    fadeOut=setInterval(()=>{e.alpha-=.06;if(e.alpha<=0){e.alpha=0;clearInterval(fadeOut)}},30);
    await say(`${e.name}は さみしそうに さっていった。`);
@@ -819,7 +907,7 @@ async function titleMenu(){
  const sv=load();
  const opts=sv?['つづきから','はじめから']:['はじめから'];
  const i=await choose(opts);
- if(sv&&i===0){P=Object.assign((newP(),P),sv);P.pals=P.pals||[];P.box=P.box||[];P.mb=P.mb||{};resetTrail()}
+ if(sv&&i===0){P=Object.assign((newP(),P),sv);P.pals=P.pals||[];P.box=P.box||[];P.mb=P.mb||{};P.dex=P.dex||{};dexFill();resetTrail()}
  else{if(sv){show('いまの きろくは きえてしまいます。\nほんとうに はじめから？');const k=await choose(['はい','いいえ'],{withMsg:true});hideMsg();if(k!==0)return titleMenu()}
   newP();state='field';busy=true;
   await say('まおう ノクタールが せかいを\nくらやみで つつもうと している……');
@@ -843,6 +931,7 @@ last=now;const T=now/1000;
   }
  else if(state==='battle')drawBattle(T);
  else if(state==='end')drawEnd(T);
+ else if(state==='dex')drawDex(T);
  goldEl.style.display=inTown?'block':'none';if(inTown){const g=`もちきん ${P.gold} G`;if(goldEl.textContent!==g)goldEl.textContent=g}
  requestAnimationFrame(loop);
 }
@@ -851,6 +940,7 @@ last=now;const T=now/1000;
 const joy=$('#joy');let joyId=null,lastMenuDir=-1,holdLock=false,scrId=null;
 function vecDir(x,y,dead){if(Math.hypot(x,y)<dead)return -1;return Math.abs(x)>Math.abs(y)?(x>0?1:3):(y>0?2:0)}
 function setDir(d){joy.dataset.d=d;
+ if(state==='dex'&&!menuRes&&!tapRes){held=-1;if(d>=0&&d!==lastMenuDir)dexMove(d);lastMenuDir=d;return}
  if(menuRes){held=-1;if(d>=0&&d!==lastMenuDir)menuMove(d);lastMenuDir=d;return}
  held=holdLock?-1:d}
 function joyDir(e){const r=joy.getBoundingClientRect();return vecDir(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2,r.width*.1)}
@@ -859,7 +949,7 @@ joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)setDir(joyDir(e))}
 const joyUp=e=>{if(e.pointerId!==joyId)return;joyId=null;joy.dataset.d=-1;held=-1;lastMenuDir=-1};
 joy.addEventListener('pointerup',joyUp);joy.addEventListener('pointercancel',joyUp);
 function pressA(){ac();if(state==='end'&&endT>2&&endRes){const r=endRes;endRes=null;r();return}if(menuRes){pick(menuSel);return}advance()}
-function pressB(){ac();if(menuRes){const n=menuItems.length;pick(n-1);return}if(state==='field')fieldMenu()}
+function pressB(){ac();if(state==='dex'&&dexRes&&!tapRes&&!menuRes){SE.cur();dexRes();return}if(menuRes){const n=menuItems.length;pick(n-1);return}if(state==='field')fieldMenu()}
 for(const[id,f]of[['#bA',pressA],['#bB',pressB]]){const el=$(id);
  el.addEventListener('pointerdown',e=>{e.preventDefault();el.classList.add('on');f()});
  const up=()=>el.classList.remove('on');el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('pointerleave',up)}
@@ -867,18 +957,20 @@ for(const[id,f]of[['#bA',pressA],['#bB',pressB]]){const el=$(id);
 const scr=$('#screen');
 function scrDir(e){const r=scr.getBoundingClientRect();return vecDir(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2,r.width*.05)}
 scr.addEventListener('pointerdown',e=>{ac();if(e.target.closest('#menu'))return;if(state==='end'){pressA();return}
+ if(state==='dex'&&!tapRes&&!menuRes){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*VW,y=(e.clientY-r.top)/r.height*VW;
+  for(let i=0;i<DEX.length;i++){const q=dexCell(i);if(x>=q.x&&x<q.x+DCW-6&&y>=q.y&&y<q.y+DCH-6){if(i!==dexSel){dexSel=i;SE.cur()}return}}return}
  if(state==='field'&&!busy&&!menuRes&&!tapRes){try{scr.setPointerCapture(e.pointerId)}catch(_){}scrId=e.pointerId;holdLock=false;held=scrDir(e);return}
  advance()});
 scr.addEventListener('pointermove',e=>{if(e.pointerId===scrId&&!holdLock)held=scrDir(e)});
 const scrUp=e=>{if(e.pointerId!==scrId)return;scrId=null;held=-1};
 scr.addEventListener('pointerup',scrUp);scr.addEventListener('pointercancel',scrUp);
 const KM={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3};
-addEventListener('keydown',e=>{if(e.key in KM){e.preventDefault();if(menuRes)menuMove(KM[e.key]);else{holdLock=false;held=KM[e.key]}}else if(e.key==='z'||e.key==='Enter'||e.key===' ')pressA();else if(e.key==='x'||e.key==='Escape')pressB()});
+addEventListener('keydown',e=>{if(e.key in KM){e.preventDefault();if(state==='dex'&&!menuRes)dexMove(KM[e.key]);else if(menuRes)menuMove(KM[e.key]);else{holdLock=false;held=KM[e.key]}}else if(e.key==='z'||e.key==='Enter'||e.key===' ')pressA();else if(e.key==='x'||e.key==='Escape')pressB()});
 addEventListener('keyup',e=>{if(KM[e.key]===held)held=-1});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
 resize();requestAnimationFrame(loop);
 titleMenu();
-window.__app={state:()=>state,P:()=>P,busy:()=>busy,menu:()=>menuItems.map(o=>typeof o==='string'?o:o.t),menuOpen:()=>!!menuRes,save:()=>save()}; // テストから中をのぞく入口
+window.__app={state:()=>state,P:()=>P,busy:()=>busy,menu:()=>menuItems.map(o=>typeof o==='string'?o:o.t),menuOpen:()=>!!menuRes,save:()=>save(),dexSel:()=>dexSel,shiny:()=>{nextShiny=true},battle:(id,z)=>{busy=true;return battle(id,z).then(()=>{busy=false})},enemy:()=>B&&B.e,tint:v=>{TINT={h:120};const r=tintCol(v);TINT=null;return r},dex:()=>P.dex}; // テストから中をのぞく入口
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
