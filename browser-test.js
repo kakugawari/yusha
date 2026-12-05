@@ -172,6 +172,38 @@ async function run() {
       await A(); await yp.waitForTimeout(300);
       const r1 = await Y();
       ok(r0.menu && r0.menu[0] === 'つづきから' && r1.state === 'field' && r1.x === f1.x, `開き直すと「つづきから」で、歩いた所から続く (x ${r1.x})`);
+      // 色ちがい: ふつうと ちがう色で描かれる (ほむぎつねの オレンジの画素を数える)。乱数 0.5 は 0.6 より小さいので なかまに なる
+      const countOrange = () => yp.evaluate(() => { const cv = document.getElementById('cv'), x = cv.getContext('2d'), w = cv.width, h = cv.height;
+        const d = x.getImageData(Math.round(w * .2), Math.round(h * .2), Math.round(w * .6), Math.round(h * .45)).data; let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 140 && d[i + 1] < 180 && d[i + 2] < 110) n++; return n; });
+      const fight = async (id, z, sh) => { await yp.evaluate(([id, z, sh]) => { if (sh) window.__app.shiny(); window.__app.battle(id, z); }, [id, z, sh]); await yp.waitForTimeout(1200); };
+      const finish = async () => { for (let i = 0; i < 80; i++) { const y = await Y(); if (y.state === 'field' && !y.busy) break; await A(); await yp.waitForTimeout(250); } };
+      await fight('homu', 2, false); const nOr = await countOrange(); const say0 = await yp.locator('#mt').textContent();
+      await yp.evaluate(() => { window.__app.P().hp = 999; window.__app.P().str = 99; }); await finish();
+      await fight('homu', 2, true); const sOr = await countOrange(); const say1 = await yp.locator('#mt').textContent();
+      ok(nOr > 300 && sOr < nOr / 10, `色ちがいは ちがう色で描かれる (オレンジの画素 ふつう ${nOr} → 色ちがい ${sOr})`);
+      ok(!/いろの ちがう/.test(say0) && /いろの ちがう/.test(say1), `色ちがいだけ「いろの ちがう」と出る (${say1.replace(/\n/g, ' ')})`);
+      await finish();
+      const sp = await yp.evaluate(() => { const P = window.__app.P(), p = [...P.pals, ...P.box].find(q => q.id === 'homu'); return p && { sh: p.sh, atk: p.atk, dex: window.__app.dex().homu }; });
+      ok(sp && sp.sh === 1 && sp.dex.shj === 1 && sp.dex.shs === 1 && sp.dex.s >= 2 && sp.dex.k >= 2, `色ちがいを なかまに すると ずかんに のる (${JSON.stringify(sp)})`);
+      // ずかん: メニューの「ずかん」で開き、十字キーで えらび、B で もどる
+      await yp.locator('#bB').tap({ force: true }); await yp.waitForTimeout(200);
+      const mi = await yp.evaluate(() => window.__app.menu().indexOf('ずかん'));
+      await yp.locator('#menu button').nth(mi).tap({ force: true }); await yp.waitForTimeout(300);
+      const d0 = await yp.evaluate(() => [window.__app.state(), window.__app.dexSel()]);
+      await yp.touchscreen.tap(joy.x + joy.width * 0.85, joy.y + joy.height / 2); await yp.waitForTimeout(200);
+      const d1 = await yp.evaluate(() => window.__app.dexSel());
+      await yp.locator('#bB').tap({ force: true }); await yp.waitForTimeout(300);
+      const d2 = await yp.evaluate(() => [window.__app.state(), window.__app.menuOpen()]);
+      await yp.locator('#bB').tap({ force: true }); await yp.waitForTimeout(300);
+      ok(d0[0] === 'dex' && d0[1] === 0 && d1 === 1 && d2[0] === 'field' && d2[1], `ずかんを開いて えらび、B で メニューに もどる (${JSON.stringify([d0, d1, d2])})`);
+      // 前の版の記録 (ずかんが無い) で開いても、なかまと たおした ボスが ずかんに うまる
+      await yp.evaluate(() => { const s = JSON.parse(localStorage.getItem('chiisana-yuusha-v1')); delete s.dex; delete s.dexRew; s.box = [{ id: 'chupi', lv: 2, exp: 0, hp: 9, mhp: 9, atk: 9, def: 3, agi: 9 }]; s.mb = { moriguma: true }; localStorage.setItem('chiisana-yuusha-v1', JSON.stringify(s)); });
+      await yp.reload({ waitUntil: 'load' });
+      await yp.waitForFunction(() => window.__app && window.__app.menuOpen(), null, { timeout: 5000 }).catch(() => {});
+      await A(); await yp.waitForTimeout(300);
+      const old = await yp.evaluate(() => window.__app.dex());
+      ok(old.chupi && old.chupi.j === 1 && old.moriguma && old.moriguma.k === 1, `前の版の記録でも ずかんが うまる (${JSON.stringify(old)})`);
       // 実機の安全域 (上 59・下 34) を入れても、画面とボタンが収まり、ボタンは押しやすい大きさ
       const fit2 = await yp.evaluate(() => {
         const app = document.getElementById('app'), pad = document.getElementById('pad');
