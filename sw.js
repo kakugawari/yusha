@@ -1,7 +1,7 @@
 /* ネット優先のサービスワーカー。つながっていれば最新を取りにいき、つながらないときだけ手もとの写しを使う
  * (キャッシュ優先にすると、直したのに古い画面が出る。落とし穴の表)
  * 中身を変えたら VERSION を上げる */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'yusha-' + VERSION;
 const CORE = ['./', './index.html', './styles.css', './app.js', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });
