@@ -181,6 +181,16 @@ async function run() {
         app.style.paddingTop = ''; pad.style.paddingBottom = ''; return o;
       });
       ok(fit2.top >= 59 && fit2.bot <= 932 - 34 && fit2.btn >= 44, `安全域を入れても収まる (画面 ${fit2.scr}pt 角・上 ${fit2.top}・ボタンの下 ${fit2.bot})。A は ${fit2.btn}pt`);
+      // 十字キーは 4 方向とも出ている。広告ブロッカーが隠す名前 (ad・ads・banner など) を class / id に使わない
+      // (下ボタンの class が "ad" で、実機の Safari で下だけ消えた)
+      const keys = await yp.evaluate(() => {
+        const bad = /^(ad|ads|adv|advert|advertisement|ad-.*|ads-.*|banner|sponsor|promo|popup)$/i, hit = [];
+        document.querySelectorAll('*').forEach((e) => { [...e.classList, e.id].forEach((n) => { if (n && bad.test(n)) hit.push(n); }); });
+        const vis = [...document.querySelectorAll('#joy b')].slice(0, 4).map((b) => { const r = b.getBoundingClientRect(); return r.width > 20 && r.height > 20 && getComputedStyle(b).display !== 'none'; });
+        return { hit, vis };
+      });
+      ok(keys.hit.length === 0, `広告と見なされる名前を使っていない (${JSON.stringify(keys.hit)})`);
+      ok(keys.vis.length === 4 && keys.vis.every(Boolean), `十字キーの上・右・下・左が出ている (${JSON.stringify(keys.vis)})`);
       await yctx.close();
     }
 
